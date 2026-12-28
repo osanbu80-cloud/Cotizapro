@@ -719,9 +719,6 @@ SHELL_TPL = """<!doctype html><html lang="es"><head>
                 <button class="btn-warn" type="submit">Cancelar cotización</button>
               </form>
             {% endif %}
-            <form method="post" action="{{ url_for('quote_delete', quote_id=q.id) }}" onsubmit="return confirm('¿Eliminar esta cotización?');">
-              <button class="btn-gray" type="submit">Eliminar cotización</button>
-            </form>
           </div>
         </div>
       {% endfor %}
