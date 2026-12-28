@@ -22,6 +22,8 @@ RECEIPTS_DIR.mkdir(exist_ok=True)
 PDFS_DIR.mkdir(exist_ok=True)
 
 NEQUI_PRO = "3043711233"
+FREE_QUOTE_LIMIT = 10
+PRO_PRICE_COP = 14900
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "cotiza-pro-local-dev-key-2026")
@@ -135,6 +137,12 @@ def is_pro_active(user_row):
     except Exception:
         return False
 
+
+
+def get_quote_usage(user_id):
+    row = get_db().execute("SELECT COUNT(*) AS cnt FROM quotes WHERE user_id = ?", (user_id,)).fetchone()
+    used = int((row["cnt"] if isinstance(row, dict) else row[0]) or 0)
+    return used, max(0, FREE_QUOTE_LIMIT - used)
 
 def get_kpis(user_id, currency):
     db = get_db()
@@ -609,6 +617,23 @@ SHELL_TPL = """<!doctype html><html lang="es"><head>
   {% endfor %}
 
   {% if tab == 'cotizar' %}
+    {% if limit_reached %}
+      <div class="card" style="border:2px solid #2563eb;background:#eff6ff;">
+        <h2 style="color:#1d4ed8;">Consigna al panel Pro</h2>
+        <p style="color:#1e293b;font-size:15px;line-height:1.45;margin:6px 0 10px;">
+          Ya completaste tus <strong>{{ free_limit }} cotizaciones gratis</strong>. Consigna <strong>{{ pro_price }}</strong> al Nequi <strong>{{ nequi_pro }}</strong> y sube la imagen del comprobante para activar <strong>1 mes (30 días) de cotizaciones ilimitadas</strong>.
+        </p>
+        <div class="copy-box">
+          <span class="copy-num" id="nequiNum">{{ nequi_pro }}</span>
+          <button type="button" class="copy-btn" onclick="copyNequi()">Copiar</button>
+        </div>
+        <a href="{{ url_for('pro') }}" class="btn btn-primary">Ir al panel Pro y subir comprobante</a>
+      </div>
+    {% else %}
+      <div style="font-size:13px;color:#475569;font-weight:700;margin:0 0 10px;padding:0 4px;">
+        Plan Gratis: {{ quotes_used }}/{{ free_limit }} cotizaciones usadas ({{ free_quotes_left }} restantes)
+      </div>
+    {% endif %}
     <div class="card">
       <h2>Nueva Cotización / Orden</h2>
       <form method="post" action="{{ url_for('create_quote') }}" id="quoteForm">
@@ -743,8 +768,11 @@ SHELL_TPL = """<!doctype html><html lang="es"><head>
   {% elif tab == 'pro' %}
     <div class="card">
       <h2>Cotiza Pro</h2>
+      {% if limit_reached %}
+        <div class="flash error">Consigna al panel Pro: ya usaste tus {{ free_limit }} cotizaciones gratis.</div>
+      {% endif %}
       <p style="color:#334155;font-size:16px;line-height:1.45;">
-        Consigna Nequi a este numero al <strong>{{ nequi_pro }}</strong>.
+        Consigna <strong>{{ pro_price }}</strong> por Nequi a este numero: <strong>{{ nequi_pro }}</strong>.
       </p>
       <div class="copy-box">
         <span class="copy-num" id="nequiNum">{{ nequi_pro }}</span>
@@ -761,7 +789,7 @@ SHELL_TPL = """<!doctype html><html lang="es"><head>
         <div class="field">
           <input type="file" name="receipt" accept="image/*,.pdf" required>
         </div>
-        <button type="submit" class="btn btn-primary">Subir comprobante y activar 30 dias</button>
+        <button type="submit" class="btn btn-primary">Subir imagen y activar 30 dias ilimitados</button>
       </form>
     </div>
   {% endif %}
@@ -887,9 +915,14 @@ def logout():
 @login_required
 def index():
     kpis = get_kpis(g.user["id"], g.ws["default_currency"])
+    quotes_used, free_quotes_left = get_quote_usage(g.user["id"])
+    pro_active = is_pro_active(g.user)
+    limit_reached = (not pro_active) and (quotes_used >= FREE_QUOTE_LIMIT)
     return render_template_string(
         SHELL_TPL, css=BASE_CSS, tab="cotizar", kpis=kpis, ws=g.ws, user=g.user,
-        fmt_money=fmt_money, nequi_pro=NEQUI_PRO, pro_active=is_pro_active(g.user),
+        fmt_money=fmt_money, nequi_pro=NEQUI_PRO, pro_active=pro_active,
+        quotes_used=quotes_used, free_quotes_left=free_quotes_left,
+        limit_reached=limit_reached, free_limit=FREE_QUOTE_LIMIT, pro_price=fmt_money(PRO_PRICE_COP, "COP"),
     )
 
 
@@ -913,6 +946,11 @@ def create_quote():
         price = max(0, int(float(prices[i] if i < len(prices) and prices[i] else 0)))
         items.append({"name": name, "qty": qty, "price": price})
         total += qty * price
+
+    quotes_used, _ = get_quote_usage(g.user["id"])
+    if (not is_pro_active(g.user)) and (quotes_used >= FREE_QUOTE_LIMIT):
+        flash("Alcanzaste el limite de 10 cotizaciones gratis. Consigna $14.900 al panel Pro y sube tu comprobante para 30 dias ilimitados.", "error")
+        return redirect(url_for("pro"))
 
     if not client_name or not job_title:
         flash("Completa el nombre del cliente y el trabajo a realizar.", "error")
@@ -939,9 +977,14 @@ def orders():
         "SELECT * FROM quotes WHERE user_id = ? ORDER BY id DESC", (g.user["id"],)
     ).fetchall()
     kpis = get_kpis(g.user["id"], g.ws["default_currency"])
+    quotes_used, free_quotes_left = get_quote_usage(g.user["id"])
+    pro_active = is_pro_active(g.user)
     return render_template_string(
         SHELL_TPL, css=BASE_CSS, tab="ordenes", kpis=kpis, quotes=quotes, ws=g.ws, user=g.user,
-        fmt_money=fmt_money, nequi_pro=NEQUI_PRO, pro_active=is_pro_active(g.user),
+        fmt_money=fmt_money, nequi_pro=NEQUI_PRO, pro_active=pro_active,
+        quotes_used=quotes_used, free_quotes_left=free_quotes_left,
+        limit_reached=(not pro_active) and (quotes_used >= FREE_QUOTE_LIMIT),
+        free_limit=FREE_QUOTE_LIMIT, pro_price=fmt_money(PRO_PRICE_COP, "COP"),
     )
 
 
@@ -986,9 +1029,14 @@ def business():
     if request.method == "POST":
         return save_business()
     kpis = get_kpis(g.user["id"], g.ws["default_currency"])
+    quotes_used, free_quotes_left = get_quote_usage(g.user["id"])
+    pro_active = is_pro_active(g.user)
     return render_template_string(
         SHELL_TPL, css=BASE_CSS, tab="negocio", kpis=kpis, ws=g.ws, user=g.user,
-        fmt_money=fmt_money, nequi_pro=NEQUI_PRO, pro_active=is_pro_active(g.user),
+        fmt_money=fmt_money, nequi_pro=NEQUI_PRO, pro_active=pro_active,
+        quotes_used=quotes_used, free_quotes_left=free_quotes_left,
+        limit_reached=(not pro_active) and (quotes_used >= FREE_QUOTE_LIMIT),
+        free_limit=FREE_QUOTE_LIMIT, pro_price=fmt_money(PRO_PRICE_COP, "COP"),
     )
 
 
@@ -1021,9 +1069,14 @@ def pro():
     if request.method == "POST":
         return activate_pro()
     kpis = get_kpis(g.user["id"], g.ws["default_currency"])
+    quotes_used, free_quotes_left = get_quote_usage(g.user["id"])
+    pro_active = is_pro_active(g.user)
     return render_template_string(
         SHELL_TPL, css=BASE_CSS, tab="pro", kpis=kpis, ws=g.ws, user=g.user,
-        fmt_money=fmt_money, nequi_pro=NEQUI_PRO, pro_active=is_pro_active(g.user),
+        fmt_money=fmt_money, nequi_pro=NEQUI_PRO, pro_active=pro_active,
+        quotes_used=quotes_used, free_quotes_left=free_quotes_left,
+        limit_reached=(not pro_active) and (quotes_used >= FREE_QUOTE_LIMIT),
+        free_limit=FREE_QUOTE_LIMIT, pro_price=fmt_money(PRO_PRICE_COP, "COP"),
     )
 
 
