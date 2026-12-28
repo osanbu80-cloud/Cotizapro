@@ -544,7 +544,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); }
 
 AUTH_TPL = """<!doctype html><html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cotiza Pro GLOBAL</title><style>{{ css }}</style></head><body>
+<title>Cotiza Pro GLOBAL</title><style>{{ css }}</style><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#0b0f17"></head><body>
 <div class="wrap" style="padding-top:46px;">
   <div class="card" style="padding:26px 20px;">
     <div style="text-align:center;margin-bottom:18px;">
@@ -1102,6 +1102,28 @@ def health():
 
 
 init_db()
+
+
+@app.route("/manifest.webmanifest")
+def pwa_manifest():
+    import json
+    payload = {
+        "name": "Cotiza Pro GLOBAL",
+        "short_name": "Cotiza Pro",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#0b0f17",
+        "theme_color": "#0b0f17",
+        "icons": [
+            {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+        ],
+    }
+    return app.response_class(
+        response=json.dumps(payload),
+        mimetype="application/manifest+json",
+    )
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=False)
