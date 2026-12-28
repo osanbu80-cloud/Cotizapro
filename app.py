@@ -544,7 +544,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); }
 
 AUTH_TPL = """<!doctype html><html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cotiza Pro GLOBAL</title><style>{{ css }}</style><link rel="manifest" href="/manifest.webmanifest?v=9"><link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v=9"><meta name="theme-color" content="#0b0f17"></head><body>
+<title>Cotiza Pro GLOBAL</title><style>{{ css }}</style><link rel="manifest" href="/manifest.webmanifest?v=10"><link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v=10"><meta name="theme-color" content="#0b0f17"></head><body>
 <div class="wrap" style="padding-top:46px;">
   <div class="card" style="padding:26px 20px;">
     <div style="text-align:center;margin-bottom:18px;">
@@ -598,7 +598,7 @@ function setMode(m) {
   }
 }
 setMode("{{ mode }}");
-</script></body></html>"""
+</script><script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{}));}</script></body></html>"""
 
 SHELL_TPL = """<!doctype html><html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1104,7 +1104,7 @@ def health():
 init_db()
 
 
-@app.route("/manifest.webmanifest?v=9")
+@app.route("/manifest.webmanifest?v=10")
 def pwa_manifest():
     import json
     payload = {
@@ -1116,14 +1116,20 @@ def pwa_manifest():
         "background_color": "#0b0f17",
         "theme_color": "#0b0f17",
         "icons": [
-            {"src": "/static/icon-192.png?v=9", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
-            {"src": "/static/icon-512.png?v=9", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/static/icon-192.png?v=10", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/static/icon-512.png?v=10", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
         ],
     }
     return app.response_class(
         response=json.dumps(payload),
         mimetype="application/manifest+json",
     )
+
+
+@app.route("/sw.js")
+def pwa_sw():
+    js = "self.addEventListener('install',e=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{});"
+    return app.response_class(response=js, mimetype="application/javascript")
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=False)
