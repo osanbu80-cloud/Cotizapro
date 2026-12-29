@@ -544,7 +544,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); }
 
 AUTH_TPL = """<!doctype html><html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cotiza Pro GLOBAL</title><style>{{ css }}</style><link rel="manifest" href="/manifest.webmanifest?v=10"><link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v=10"><meta name="theme-color" content="#0b0f17"></head><body>
+<title>Cotiza Pro GLOBAL</title><style>{{ css }}</style><link rel="manifest" href="/manifest.webmanifest?v=10"><link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v=10"><meta name="theme-color" content="#0b0f17"><link rel="manifest" href="/static/manifest.json"><link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png"><link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png"></head><body>
 <div class="wrap" style="padding-top:46px;">
   <div class="card" style="padding:26px 20px;">
     <div style="text-align:center;margin-bottom:18px;">
