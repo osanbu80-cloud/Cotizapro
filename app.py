@@ -1163,3 +1163,16 @@ def pwa_icon_512():
 @app.route("/apple-touch-icon.png")
 def pwa_apple_icon():
     return send_from_directory("static", "apple-touch-icon.png", mimetype="image/png")
+
+# PWA_HEAD_INJECT_COTIZAPRO
+@app.after_request
+def pwa_inject_head(r):
+ try:
+  if r.status_code==200 and "text/html" in r.headers.get("Content-Type",""):
+   b=r.get_data(as_text=True)
+   if "rel=\"manifest\"" not in b and "</head>" in b:
+    t="<link rel=\"manifest\" href=\"/manifest.json\"><link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"/apple-touch-icon.png\"><meta name=\"theme-color\" content=\"#0f172a\"><script>if(\"serviceWorker\" in navigator){window.addEventListener(\"load\",()=>navigator.serviceWorker.register(\"/sw.js\",{scope:\"/\"}).catch(()=>{}));}</script>"
+    r.set_data(b.replace("</head>",t+"</head>",1))
+ except Exception:
+  pass
+ return r
