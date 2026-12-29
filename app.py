@@ -598,7 +598,111 @@ function setMode(m) {
   }
 }
 setMode("{{ mode }}");
-</script><script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{}));}</script></body></html>"""
+</script><script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{}));}</script>
+<script>
+/* COTIZA_ORDENES_PDF_WA_BTN */
+(function() {
+  function normPhone(raw) {
+    let d = (raw || "").replace(/\D+/g, "");
+    if (!d) return "";
+    if (d.length === 10 && d.startsWith("3")) d = "57" + d;
+    return d;
+  }
+  function findPdfUrl(container) {
+    const link = container.querySelector('a[href*="pdf"], a[download$=".pdf"], button[data-pdf-url]');
+    if (link) {
+      return link.getAttribute("data-pdf-url") || link.getAttribute("href") || "";
+    }
+    const oid = container.getAttribute("data-order-id") || container.getAttribute("data-id") || "";
+    return oid ? ("/orders/" + encodeURIComponent(oid) + "/pdf") : "";
+  }
+  function findPhone(container) {
+    const txt = container.innerText || "";
+    const dataPhone = container.getAttribute("data-phone") || container.dataset.phone || "";
+    if (dataPhone) return dataPhone;
+    const m = txt.match(/(?:\+?57\s*)?3\d{2}[\s-]?\d{3}[\s-]?\d{4}/);
+    return m ? m[0] : "";
+  }
+  async function downloadAndShare(card) {
+    const pdfUrl = findPdfUrl(card);
+    const phone = normPhone(findPhone(card));
+    const summary = (card.innerText || "Cotización / Orden").replace(/\s+/g, " ").trim().slice(0, 500);
+    const waFallback = phone
+      ? ("https://wa.me/" + phone + "?text=" + encodeURIComponent(summary))
+      : ("https://wa.me/?text=" + encodeURIComponent(summary));
+
+    if (!pdfUrl) {
+      window.open(waFallback, "_blank", "noopener");
+      return;
+    }
+
+    try {
+      const res = await fetch(pdfUrl, { credentials: "same-origin" });
+      if (!res.ok) throw new Error("pdf_fetch_failed");
+      const blob = await res.blob();
+      const fileName = "cotizacion-orden.pdf";
+      const file = new File([blob], fileName, { type: "application/pdf" });
+
+      // 1. Descargar el PDF localmente
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = dlUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(dlUrl), 4000);
+
+      // 2. Abrir selector nativo para escoger WhatsApp con el PDF adjunto
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: "Cotización PDF",
+          text: summary,
+          files: [file]
+        });
+        return;
+      }
+    } catch (_) {}
+
+    // Fallback si el navegador no soporta compartir archivos directo
+    window.open(waFallback, "_blank", "noopener");
+  }
+
+  function injectButtons() {
+    const bodyText = (document.body && document.body.innerText || "").toLowerCase();
+    if (!bodyText.includes("órdenes") && !bodyText.includes("ordenes")) return;
+
+    const cards = Array.from(document.querySelectorAll("article, .card, .order-card, .orden-card, tr, li")).filter(el => {
+      const t = (el.innerText || "").toLowerCase();
+      const hasOrderSignals = /orden|cotizaci[oó]n|total|saldo|pdf/.test(t);
+      const notShell = el.tagName !== "BODY" && (el.querySelector("a[href*='pdf'], button") || /#?\d+/.test(t));
+      return hasOrderSignals && notShell && !el.querySelector(".cotiza-pdf-wa-btn");
+    });
+
+    cards.forEach(card => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cotiza-pdf-wa-btn";
+      btn.textContent = "Descargar PDF y enviar por WhatsApp";
+      btn.style.cssText = "background:#16a34a;color:#fff;border:none;border-radius:10px;padding:9px 12px;font-weight:700;cursor:pointer;margin-top:8px;";
+      btn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        downloadAndShare(card);
+      });
+      card.appendChild(btn);
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", injectButtons);
+  } else {
+    injectButtons();
+  }
+  new MutationObserver(injectButtons).observe(document.documentElement, { childList: true, subtree: true });
+})();
+</script>
+</body></html>"""
 
 SHELL_TPL = """<!doctype html><html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
