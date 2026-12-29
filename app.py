@@ -1176,3 +1176,58 @@ def pwa_inject_head(r):
  except Exception:
   pass
  return r
+
+# === PWA_COTIZAPRO_CLEAN ===
+from flask import send_from_directory, make_response
+
+@app.route("/manifest.json")
+def pwa_manifest_json():
+    resp = make_response(send_from_directory("static", "manifest.json"))
+    resp.headers["Content-Type"] = "application/manifest+json; charset=utf-8"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+@app.route("/sw.js")
+def pwa_sw_js():
+    resp = make_response(send_from_directory("static", "sw.js"))
+    resp.headers["Content-Type"] = "application/javascript; charset=utf-8"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+@app.route("/icon-192.png")
+def pwa_icon_192_png():
+    return send_from_directory("static", "icon-192.png", mimetype="image/png")
+
+@app.route("/icon-512.png")
+def pwa_icon_512_png():
+    return send_from_directory("static", "icon-512.png", mimetype="image/png")
+
+@app.route("/apple-touch-icon.png")
+def pwa_apple_icon_png():
+    return send_from_directory("static", "apple-touch-icon.png", mimetype="image/png")
+
+@app.after_request
+def pwa_inject_head_clean(response):
+    try:
+        ct = response.headers.get("Content-Type", "")
+        if response.status_code in (200, 302) and "text/html" in ct:
+            html = response.get_data(as_text=True)
+            if "/manifest.json" not in html:
+                tags = (
+                    '<link rel="manifest" href="/manifest.json">'
+                    '<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">'
+                    '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">'
+                    '<meta name="theme-color" content="#0f172a">'
+                    '<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{}));}</script>'
+                )
+                if "</head>" in html:
+                    html = html.replace("</head>", tags + "</head>", 1)
+                elif "<body" in html:
+                    html = html.replace("<body", tags + "<body", 1)
+                else:
+                    html = tags + html
+                response.set_data(html)
+    except Exception:
+        pass
+    return response
