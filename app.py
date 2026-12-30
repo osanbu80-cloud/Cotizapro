@@ -604,11 +604,12 @@ setMode("{{ mode }}");
 
 
 
+
 <script>
-/* COTIZA_PDF_WA_DIRECT */
+/* COTIZA_PDF_WA_FINAL */
 (function() {
-  if (window.__cotizaPdfWaDirect) return;
-  window.__cotizaPdfWaDirect = true;
+  if (window.__cotizaPdfWaFinal) return;
+  window.__cotizaPdfWaFinal = true;
 
   function cleanPhone(raw) {
     let d = (raw || "").replace(/\D+/g, "");
@@ -635,7 +636,7 @@ setMode("{{ mode }}");
     return m ? m[0].toUpperCase() : "";
   }
 
-  function showBar(pdfUrl, waUrl, file, fileName, msg) {
+  function showBackupBar(pdfUrl, waUrl, file, fileName, msg) {
     const old = document.getElementById("cotiza-pdf-bar");
     if (old) old.remove();
 
@@ -705,7 +706,7 @@ setMode("{{ mode }}");
       }
     } catch (_) {}
 
-    showBar(absUrl, waUrl, file, fileName, msg);
+    showBackupBar(absUrl, waUrl, file, fileName, msg);
   }
 
   function makeGreenButton(onClick) {
@@ -720,19 +721,6 @@ setMode("{{ mode }}");
       onClick();
     });
     return btn;
-  }
-
-  function injectInQuoteForm() {
-    const btns = Array.from(document.querySelectorAll("button[type='submit'], input[type='submit'], button"));
-    const saveBtn = btns.find(el => /guardar|crear cotizaci/i.test((el.innerText || el.value || "").trim()));
-    if (!saveBtn || !saveBtn.parentElement || saveBtn.parentElement.querySelector(".cotiza-green-pdf-wa")) return;
-    const btn = makeGreenButton(() => {
-      const body = document.body.innerText || "";
-      openAndSharePdf("", body, findPhone());
-    });
-    btn.style.marginLeft = "0";
-    btn.style.marginTop = "8px";
-    saveBtn.insertAdjacentElement("afterend", btn);
   }
 
   function injectInOrders() {
@@ -763,7 +751,6 @@ setMode("{{ mode }}");
   }
 
   function tick() {
-    injectInQuoteForm();
     injectInOrders();
     monitorCreation();
   }
