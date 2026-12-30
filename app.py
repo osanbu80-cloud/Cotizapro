@@ -601,178 +601,193 @@ setMode("{{ mode }}");
 </script><script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{}));}</script>
 
 
-<script>
-/* COTIZA_OPEN_SHARE_ONLY */
-(function() {
-  if (window.__cotizaOpenShareOnly) return;
-  window.__cotizaOpenShareOnly = true;
 
-  function findPdfUrlFromText(str) {
-    if (!str) return "";
-    const m = str.match(/(?:https?:\/\/[^"'\s<>)]+|\/[^"'\s<>)]*)pdf[^"'\s<>)]*/i);
-    return m ? m[0].replace(/&amp;/g, "&") : "";
+<script>
+/* COTIZA_FINAL_PDF_SHARE */
+(function() {
+  if (window.__cotizaFinalPdfShare) return;
+  window.__cotizaFinalPdfShare = true;
+
+  function normPhone(raw) {
+    let d = (raw || "").replace(/\D+/g, "");
+    if (!d) return "";
+    if (d.length === 10 && d.startsWith("3")) d = "57" + d;
+    return d;
   }
 
-  async function resolvePdfUrl() {
-    const links = Array.from(document.querySelectorAll("a[href]"));
-    const hit = links.find(a => {
-      const h = (a.getAttribute("href") || "").toLowerCase();
-      const t = (a.innerText || "").trim().toLowerCase();
-      return h.includes("pdf") || t === "pdf";
-    });
-    if (hit) return new URL(hit.getAttribute("href"), window.location.origin).href;
+  function extractOrderCode(text) {
+    const m = (text || "").match(/ORD-[A-Z0-9-]+/i);
+    return m ? m[0].toUpperCase() : "";
+  }
 
-    for (const path of ["/ordenes", "/orders", "/cotizaciones"]) {
-      try {
-        const r = await fetch(path, { credentials: "same-origin" });
-        if (!r.ok) continue;
-        const html = await r.text();
-        const found = findPdfUrlFromText(html);
-        if (found) return new URL(found, window.location.origin).href;
-      } catch (_) {}
+  function findPdfHrefNear(el) {
+    if (!el) return "";
+    const direct = el.querySelector ? el.querySelector('a[href*="pdf" i], a[href*="cotizacion" i], a[href*="orden" i]') : null;
+    if (direct && direct.getAttribute("href")) return direct.getAttribute("href");
+    const prev = el.previousElementSibling;
+    if (prev && prev.tagName === "A" && prev.getAttribute("href")) return prev.getAttribute("href");
+    const code = extractOrderCode(el.innerText || "");
+    if (code) {
+      const matchA = Array.from(document.querySelectorAll("a[href]")).find(a => (a.getAttribute("href") || "").toUpperCase().includes(code));
+      if (matchA) return matchA.getAttribute("href");
     }
     return "";
   }
 
-  function showShareBar(pdfUrl, file) {
-    const old = document.getElementById("cotiza-share-bar");
+  function findPhoneNear(el) {
+    const txt = (el && el.innerText) || document.body.innerText || "";
+    const m = txt.match(/(?:\+?57\s*)?3\d{2}[\s-]?\d{3}[\s-]?\d{4}/);
+    return m ? normPhone(m[0]) : "";
+  }
+
+  async function openAndSharePdf(pdfUrl, labelText, phone) {
+    if (!pdfUrl) return;
+    const absUrl = new URL(pdfUrl, window.location.origin).href;
+    const fileName = (extractOrderCode(labelText) || "cotizacion") + ".pdf";
+    const msg = (labelText || "Cotización").replace(/\s+/g, " ").trim().slice(0, 350);
+    const waUrl = phone
+      ? ("https://wa.me/" + phone + "?text=" + encodeURIComponent(msg + " - " + absUrl))
+      : ("https://wa.me/?text=" + encodeURIComponent(msg + " - " + absUrl));
+
+    let blob = null;
+    let file = null;
+    try {
+      const r = await fetch(absUrl, { credentials: "same-origin" });
+      if (r.ok) {
+        blob = await r.blob();
+        file = new File([blob], fileName, { type: "application/pdf" });
+      }
+    } catch (_) {}
+
+    if (blob) {
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.open(blobUrl, "_blank", "noopener");
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 8000);
+    } else {
+      window.open(absUrl, "_blank", "noopener");
+    }
+
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ title: fileName, text: msg, files: [file] });
+        return;
+      } catch (_) {}
+    }
+
+    showFloatingBar(absUrl, file, fileName, msg, waUrl);
+  }
+
+  function showFloatingBar(absUrl, file, fileName, msg, waUrl) {
+    const old = document.getElementById("cotiza-float-share");
     if (old) old.remove();
-
     const bar = document.createElement("div");
-    bar.id = "cotiza-share-bar";
-    bar.style.cssText = [
-      "position:fixed",
-      "left:12px",
-      "right:12px",
-      "bottom:76px",
-      "z-index:99999",
-      "background:#0f172a",
-      "color:#fff",
-      "border:1px solid #22c55e",
-      "border-radius:14px",
-      "padding:12px",
-      "display:flex",
-      "gap:8px",
-      "align-items:center",
-      "justify-content:space-between",
-      "box-shadow:0 10px 30px rgba(0,0,0,.35)",
-      "font-family:system-ui,sans-serif"
-    ].join(";");
+    bar.id = "cotiza-float-share";
+    bar.style.cssText = "position:fixed;left:10px;right:10px;bottom:74px;z-index:99999;background:#0f172a;color:#fff;border:1px solid #16a34a;border-radius:14px;padding:10px;display:flex;gap:8px;align-items:center;box-shadow:0 10px 28px rgba(0,0,0,.35);font-family:system-ui,sans-serif;";
 
-    const openA = document.createElement("a");
-    openA.href = pdfUrl;
-    openA.target = "_blank";
-    openA.rel = "noopener";
-    openA.textContent = "Abrir PDF";
-    openA.style.cssText = "background:#2563eb;color:#fff;text-decoration:none;padding:10px 12px;border-radius:10px;font-weight:700;font-size:14px;";
+    const openBtn = document.createElement("a");
+    openBtn.href = absUrl;
+    openBtn.target = "_blank";
+    openBtn.rel = "noopener";
+    openBtn.textContent = "Ver PDF";
+    openBtn.style.cssText = "background:#2563eb;color:#fff;text-decoration:none;padding:9px 12px;border-radius:10px;font-weight:700;font-size:13px;";
 
     const shareBtn = document.createElement("button");
     shareBtn.type = "button";
     shareBtn.textContent = "Compartir (WhatsApp / apps)";
-    shareBtn.style.cssText = "flex:1;background:#16a34a;color:#fff;border:none;padding:10px 12px;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;";
+    shareBtn.style.cssText = "flex:1;background:#16a34a;color:#fff;border:none;padding:9px 12px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;";
     shareBtn.addEventListener("click", async () => {
-      try {
-        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ title: "Cotización PDF", files: [file] });
-          return;
-        }
-      } catch (_) {}
-      if (navigator.share) {
-        try { await navigator.share({ title: "Cotización PDF", url: pdfUrl }); return; } catch (_) {}
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ title: fileName, text: msg, files: [file] }); return; } catch (_) {}
       }
-      window.open("https://wa.me/?text=" + encodeURIComponent(pdfUrl), "_blank", "noopener");
+      if (navigator.share) {
+        try { await navigator.share({ title: fileName, text: msg, url: absUrl }); return; } catch (_) {}
+      }
+      window.open(waUrl, "_blank", "noopener");
     });
 
-    const closeBtn = document.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.textContent = "×";
-    closeBtn.style.cssText = "background:transparent;color:#cbd5e1;border:none;font-size:20px;cursor:pointer;padding:0 6px;";
-    closeBtn.addEventListener("click", () => bar.remove());
+    const xBtn = document.createElement("button");
+    xBtn.type = "button";
+    xBtn.textContent = "×";
+    xBtn.style.cssText = "background:transparent;color:#cbd5e1;border:none;font-size:20px;cursor:pointer;padding:0 4px;";
+    xBtn.addEventListener("click", () => bar.remove());
 
-    bar.appendChild(openA);
+    bar.appendChild(openBtn);
     bar.appendChild(shareBtn);
-    bar.appendChild(closeBtn);
+    bar.appendChild(xBtn);
     document.body.appendChild(bar);
   }
 
-  async function openAndShare(pdfUrl) {
-    if (!pdfUrl) return;
-    let file = null;
-    try {
-      const r = await fetch(pdfUrl, { credentials: "same-origin" });
-      if (r.ok) {
-        const blob = await r.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        window.open(blobUrl, "_blank", "noopener");
-        file = new File([blob], "cotizacion.pdf", { type: "application/pdf" });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({ title: "Cotización PDF", files: [file] });
-            return;
-          } catch (_) {}
+  function injectOrderButtons() {
+    const pdfLinks = Array.from(document.querySelectorAll("a")).filter(a => {
+      const t = (a.innerText || a.textContent || "").trim().toLowerCase();
+      const h = (a.getAttribute("href") || "").toLowerCase();
+      return t === "pdf" || (h.includes("pdf") && !a.dataset.cotizaSkip);
+    });
+
+    pdfLinks.forEach(pdfLink => {
+      const parent = pdfLink.parentElement;
+      if (!parent || parent.querySelector(".cotiza-wa-pdf-btn")) return;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cotiza-wa-pdf-btn";
+      btn.textContent = "Descargar PDF y enviar por WhatsApp";
+      btn.style.cssText = "background:#16a34a;color:#fff;border:none;border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px;cursor:pointer;margin-left:6px;display:inline-flex;align-items:center;";
+
+      btn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        let card = parent;
+        for (let i = 0; i < 4 && card && card !== document.body; i++) {
+          if (/ORD-|Anticipo|Saldo/i.test(card.innerText || "")) break;
+          card = card.parentElement;
         }
-      } else {
-        window.open(pdfUrl, "_blank", "noopener");
-      }
-    } catch (_) {
-      window.open(pdfUrl, "_blank", "noopener");
-    }
-    showShareBar(pdfUrl, file);
-  }
-
-  function isQuoteSubmit(el) {
-    if (!el) return false;
-    const t = ((el.innerText || el.value || el.textContent || "") + " " + (el.name || "") + " " + (el.id || "")).toLowerCase();
-    return /(guardar|crear|generar).{0,20}cotizaci[oó]n|^guardar cotizaci[oó]n$|^crear cotizaci[oó]n$/.test(t.trim());
-  }
-
-  document.addEventListener("submit", async function(ev) {
-    const form = ev.target;
-    if (!form || form.dataset.cotizaBusy === "1") return;
-    const sub = ev.submitter || form.querySelector("button[type=submit], input[type=submit]");
-    const formHasQuote = /cotizaci[oó]n/.test((form.innerText || "").toLowerCase());
-    if (!isQuoteSubmit(sub) && !formHasQuote) return;
-
-    ev.preventDefault();
-    form.dataset.cotizaBusy = "1";
-
-    try {
-      const res = await fetch(form.action || window.location.href, {
-        method: (form.method || "POST").toUpperCase(),
-        body: new FormData(form),
-        credentials: "same-origin"
+        const href = pdfLink.getAttribute("href") || findPdfHrefNear(card);
+        const phone = findPhoneNear(card);
+        openAndSharePdf(href, (card && card.innerText) || "", phone);
       });
-      const ct = (res.headers.get("content-type") || "").toLowerCase();
-      let pdfUrl = res.headers.get("X-Pdf-Url") || "";
 
-      if (ct.includes("application/pdf")) {
-        const blob = await res.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        window.open(blobUrl, "_blank", "noopener");
-        const file = new File([blob], "cotizacion.pdf", { type: "application/pdf" });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          try { await navigator.share({ title: "Cotización PDF", files: [file] }); return; } catch (_) {}
-        }
-        showShareBar(blobUrl, file);
-        return;
-      }
+      pdfLink.insertAdjacentElement("afterend", btn);
+    });
+  }
 
-      if (ct.includes("application/json")) {
-        const j = await res.json().catch(() => ({}));
-        pdfUrl = j.pdf_url || j.pdf || pdfUrl;
-      } else {
-        const html = await res.text().catch(() => "");
-        pdfUrl = pdfUrl || findPdfUrlFromText(html);
-      }
+  function autoOpenOnSavedBanner() {
+    const bodyText = (document.body && document.body.innerText) || "";
+    const m = bodyText.match(/Cotizaci[oó]n\s+(ORD-[A-Z0-9-]+)\s+guardada/i);
+    if (!m) return;
+    const code = m[1].toUpperCase();
+    const key = "cotiza_opened_" + code;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
 
-      if (!pdfUrl) pdfUrl = await resolvePdfUrl();
-      await openAndShare(pdfUrl);
-    } catch (_) {
-      form.submit();
-    } finally {
-      setTimeout(() => { delete form.dataset.cotizaBusy; }, 1200);
+    const pdfLink = Array.from(document.querySelectorAll("a[href]")).find(a => {
+      const h = (a.getAttribute("href") || "").toUpperCase();
+      return h.includes("PDF") && (h.includes(code) || true);
+    });
+    const href = (pdfLink && pdfLink.getAttribute("href")) || findPdfHrefNear(document.body);
+    const phone = findPhoneNear(document.body);
+    if (href) {
+      setTimeout(() => openAndSharePdf(href, code, phone), 250);
     }
-  }, true);
+  }
+
+  function runAll() {
+    injectOrderButtons();
+    autoOpenOnSavedBanner();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", runAll);
+  } else {
+    runAll();
+  }
+  new MutationObserver(injectOrderButtons).observe(document.documentElement, { childList: true, subtree: true });
 })();
 </script>
 </body></html>"""
