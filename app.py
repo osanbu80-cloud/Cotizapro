@@ -764,6 +764,108 @@ setMode("{{ mode }}");
 })();
 </script>
 
+
+<!-- COTIZA_PDF_WA_DIRECT_V2 -->
+<script>
+(function(){
+  if (window.__cotizaPdfWaDirectLoaded) return;
+  window.__cotizaPdfWaDirectLoaded = true;
+
+  function cleanPhone(raw){
+    const d = String(raw || "").replace(/[^0-9]/g, "");
+    if (!d) return "";
+    if (d.length === 10 && d.startsWith("3")) return "57" + d;
+    return d;
+  }
+
+  function extractCode(container){
+    const txt = (container && container.innerText) || "";
+    const m = txt.match(/\b(ORD-[A-Z0-9_-]+|COT-[A-Z0-9_-]+|#?\d{2,})\b/i);
+    return m ? m[1].replace(/^#/, "") : "";
+  }
+
+  function findPdfUrl(container){
+    if (!container) return "";
+    const links = container.querySelectorAll("a[href]");
+    for (const a of links){
+      const h = a.getAttribute("href") || "";
+      if (/pdf/i.test(h) || /pdf/i.test(a.textContent || "")) return h;
+    }
+    const code = extractCode(container);
+    if (code && /^ORD-/i.test(code)) return "/orders/" + encodeURIComponent(code) + "/pdf";
+    return "";
+  }
+
+  function buildWaHref(container, pdfUrl){
+    const txt = (container && container.innerText) || "";
+    const phoneMatch = txt.match(/(?:\+?\d[\d\s()-]{7,15})/);
+    const phone = cleanPhone(phoneMatch ? phoneMatch[0] : "");
+    const absPdf = pdfUrl ? new URL(pdfUrl, window.location.origin).href : window.location.href;
+    const msg = encodeURIComponent("Hola, aqui tienes tu cotizacion en PDF: " + absPdf);
+    return phone ? ("https://wa.me/" + phone + "?text=" + msg) : ("https://wa.me/?text=" + msg);
+  }
+
+  function injectButtons(){
+    const cards = document.querySelectorAll("article, .card, .order-card, .quote-card, tr, .item, li");
+    cards.forEach(card => {
+      if (card.dataset.cotizaPdfWaDone === "1") return;
+      const pdfUrl = findPdfUrl(card);
+      if (!pdfUrl) return;
+      const hasAction = /pdf|pagada|estado|cotiz/i.test(card.innerText || "");
+      if (!hasAction) return;
+
+      const wrap = document.createElement("div");
+      wrap.className = "cotiza-pdf-wa-actions";
+      wrap.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;";
+
+      const pdfBtn = document.createElement("a");
+      pdfBtn.href = pdfUrl;
+      pdfBtn.target = "_blank";
+      pdfBtn.rel = "noopener";
+      pdfBtn.textContent = "Descargar PDF";
+      pdfBtn.style.cssText = "background:#15803d;color:#fff;padding:7px 12px;border-radius:8px;text-decoration:none;font-weight:600;font-size:13px;";
+
+      const waBtn = document.createElement("a");
+      waBtn.href = buildWaHref(card, pdfUrl);
+      waBtn.target = "_blank";
+      waBtn.rel = "noopener";
+      waBtn.textContent = "Enviar por WhatsApp";
+      waBtn.style.cssText = "background:#16a34a;color:#fff;padding:7px 12px;border-radius:8px;text-decoration:none;font-weight:600;font-size:13px;";
+
+      wrap.appendChild(pdfBtn);
+      wrap.appendChild(waBtn);
+      card.appendChild(wrap);
+      card.dataset.cotizaPdfWaDone = "1";
+    });
+  }
+
+  const form = document.getElementById("quoteForm");
+  if (form && !form.dataset.cotizaAutoPdfBound){
+    form.dataset.cotizaAutoPdfBound = "1";
+    form.addEventListener("submit", function(){
+      sessionStorage.setItem("cotiza_open_latest_pdf", "1");
+    });
+  }
+
+  function checkAutoOpenPdf(){
+    if (sessionStorage.getItem("cotiza_open_latest_pdf") !== "1") return;
+    sessionStorage.removeItem("cotiza_open_latest_pdf");
+    const link = document.querySelector('a[href*="/pdf"]');
+    if (link && link.href){
+      window.open(link.href, "_blank", "noopener");
+    }
+  }
+
+  const run = () => { injectButtons(); checkAutoOpenPdf(); };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", run);
+  } else {
+    run();
+  }
+  new MutationObserver(injectButtons).observe(document.body || document.documentElement, {childList:true, subtree:true});
+})();
+</script>
+
 </body></html>"""
 
 SHELL_TPL = """<!doctype html><html lang="es"><head>
